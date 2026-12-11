@@ -291,7 +291,7 @@ $('impFile').onchange=async e=>{
   e.target.value='';
 };
 function readPaste(){const t=$('impPaste').value.trim();if(!t)return toast('الصق الجدول أولاً');const rows=t.split(/\r?\n/).map(l=>l.split('\t'));prepImport(rows)}
-const IMPF=[['name','اسم المعلم',/اسم|الموظف|المعلم|name/i],['date','التاريخ',/تاريخ|اليوم|date/i],['tin','وقت الحضور',/حضور|دخول|البصمة|in|وصول/i],['tout','وقت الانصراف',/انصراف|خروج|out/i],['status','الحالة (اختياري)',/حالة|status/i]];
+const IMPF=[['name','اسم المعلم',/اسم|الموظف|المعلم|name/i],['date','التاريخ',/تاريخ|اليوم|date/i],['tin','وقت الحضور',/حضور|دخول|البصمة|in|وصول/i],['tout','وقت الانصراف',/انصراف|خروج|out/i],['status','الحالة (اختياري)',/حالة|status/i],['lm','دقائق التأخر (اختياري)',/مدة التأخ|دقائق|التأخير|تأخير|التأخر|late/i]];
 function prepImport(rows){
   rows=rows.filter(r=>r.some(c=>String(c).trim()!==''));
   if(rows.length<2)return toast('الجدول فارغ');
@@ -299,10 +299,11 @@ function prepImport(rows){
   let h=0;for(let i=0;i<Math.min(8,rows.length);i++){const hits=rows[i].filter(c=>IMPF.some(f=>f[2].test(String(c)))).length;if(hits>=2){h=i;break}}
   const head=rows[h].map((c,i)=>String(c).trim()||('عمود '+(i+1)));
   IMP={head,rows:rows.slice(h+1)};
-  const guess={};IMPF.forEach(([k,,re])=>{const i=head.findIndex((c,ix)=>re.test(c)&&!Object.values(guess).includes(ix));guess[k]=i});
+  const guess={};const pick=re=>head.findIndex((c,ix)=>re.test(c)&&!Object.values(guess).includes(ix));
+  ['status','lm','name','date','tin','tout'].forEach(k=>{const re=IMPF.find(f=>f[0]===k)[2];guess[k]=k==='date'&&pick(/تاريخ|date/i)>=0?pick(/تاريخ|date/i):pick(re)});
   if(guess.tin===guess.date)guess.tin=-1;
   $('impMap').innerHTML=IMPF.map(([k,l])=>`<label class="f">${l}<select id="map_${k}"><option value="-1">— لا يوجد —</option>${head.map((c,i)=>`<option value="${i}" ${guess[k]===i?'selected':''}>${esc(c)}</option>`).join('')}</select></label>`).join('');
-  IMPF.forEach(([k])=>$('map_'+k).onchange=previewImport);$('impDateFmt').onchange=previewImport;
+  IMPF.forEach(([k])=>$('map_'+k).onchange=previewImport);$('impDateFmt').onchange=previewImport;$('impFixedDate').onchange=previewImport;if(!$('impFixedDate').value)$('impFixedDate').value=todayISO();
   $('impMapCard').style.display='block';previewImport();
 }
 function excelDate(v){const d=new Date(Math.round((v-25569)*864e5));return d.getUTCFullYear()+'-'+pad(d.getUTCMonth()+1)+'-'+pad(d.getUTCDate())}
@@ -329,13 +330,14 @@ function parseTime(v){
   return pad(h)+':'+pad(mi);
 }
 function parseStatus(v){const s=String(v||'').trim();if(!s)return null;if(/غياب بعذر|عذر|استئذان/.test(s))return'excused';if(/غائب|غياب/.test(s))return'absent';if(/إجازة|اجازة/.test(s))return'leave';if(/انتداب|مهمة|مهمه/.test(s))return'mission';if(/متأخر|تأخر/.test(s))return'late';if(/حاضر|حضور/.test(s))return'present';return null}
+function parseLM(v){if(v===''||v==null)return 0;if(typeof v==='number')return v<1?Math.round(v*1440):Math.round(v);const s=normDigits(v);const t=s.match(/(\d{1,2}):(\d{2})/);if(t)return (+t[1])*60+(+t[2]);let m=0;const h=s.match(/(\d+)\s*(س|ساعة|h)/);const n=s.match(/(\d+)\s*(د|دقيقة|دقائق|m)/);if(h)m+=(+h[1])*60;if(n)m+=+n[1];if(!h&&!n){const k=s.match(/\d+/);if(k)m=+k[0]}return m}
 function mappedRows(){
   const g=k=>+$('map_'+k).value,fmt=$('impDateFmt').value;
-  return IMP.rows.map(r=>{const name=g('name')>=0?String(r[g('name')]).trim().replace(/\s+/g,' '):'';return{name,date:g('date')>=0?parseDate(r[g('date')],fmt):null,tin:g('tin')>=0?parseTime(r[g('tin')]):null,tout:g('tout')>=0?parseTime(r[g('tout')]):null,status:g('status')>=0?parseStatus(r[g('status')]):null}}).filter(x=>x.name);
+  return IMP.rows.map(r=>{const name=g('name')>=0?String(r[g('name')]).trim().replace(/\s+/g,' '):'';return{name,date:g('date')>=0?parseDate(r[g('date')],fmt):($('impFixedDate').value||null),lm:g('lm')>=0?parseLM(r[g('lm')]):0,tin:g('tin')>=0?parseTime(r[g('tin')]):null,tout:g('tout')>=0?parseTime(r[g('tout')]):null,status:g('status')>=0?parseStatus(r[g('status')]):null}}).filter(x=>x.name);
 }
 function previewImport(){
   const m=mappedRows();const ok=m.filter(x=>x.date);
-  $('impPrev').innerHTML=`<thead><tr><th>الاسم</th><th>التاريخ</th><th>الحضور</th><th>الانصراف</th><th>الحالة</th></tr></thead><tbody>`+m.slice(0,8).map(x=>`<tr><td>${esc(x.name)}</td><td>${x.date?gregS(x.date):'<span class="pill p-absent">غير مقروء</span>'}</td><td>${x.tin||'—'}</td><td>${x.tout||'—'}</td><td>${x.status?STATUS[x.status]:'—'}</td></tr>`).join('')+`</tbody><tfoot><tr><td colspan="5" class="small">إجمالي الصفوف: ${m.length} · صالحة: ${ok.length} · أيام: ${new Set(ok.map(x=>x.date)).size} · معلمون: ${new Set(ok.map(x=>x.name)).size}</td></tr></tfoot>`;
+  $('impPrev').innerHTML=`<thead><tr><th>الاسم</th><th>التاريخ</th><th>الحضور</th><th>الانصراف</th><th>الحالة</th><th>التأخر</th></tr></thead><tbody>`+m.slice(0,8).map(x=>`<tr><td>${esc(x.name)}</td><td>${x.date?gregS(x.date):'<span class="pill p-absent">غير مقروء</span>'}</td><td>${x.tin||'—'}</td><td>${x.tout||'—'}</td><td>${x.status?STATUS[x.status]:'—'}</td><td>${x.lm?dur(x.lm):'—'}</td></tr>`).join('')+`</tbody><tfoot><tr><td colspan="6" class="small">إجمالي الصفوف: ${m.length} · صالحة: ${ok.length} · أيام: ${new Set(ok.map(x=>x.date)).size} · معلمون: ${new Set(ok.map(x=>x.name)).size}</td></tr></tfoot>`;
 }
 function doImport(){
   const m=mappedRows().filter(x=>x.date);if(!m.length)return toast('لا توجد صفوف صالحة — راجع عمود التاريخ وصيغته');
@@ -345,7 +347,8 @@ function doImport(){
     const rec=S.records[x.date]||(S.records[x.date]={});days.add(x.date);
     if(keep&&rec[t.id])return;
     const prev=rec[t.id];
-    const r={s:x.status||(x.tin?'present':'absent')};
+    const r={s:x.status||(x.tin?'present':(x.lm?'late':'absent'))};
+    if(x.lm&&!x.tin&&(r.s==='late'||r.s==='present')){r.s='late';r.lm=x.lm}
     if(x.tin)r.t=prev&&prev.t&&prev.t<x.tin&&!keep?prev.t:x.tin; // earliest punch
     if(x.tout)r.o=x.tout;
     if(r.t){r.s=evalRec(t,r).status}
@@ -483,3 +486,15 @@ window.addEventListener('afterprint',()=>{$('printArea').innerHTML=''});
 function showPaste(){document.getElementById('impPasteBox').style.display='block'}
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;e.preventDefault();
   el.dataset.act.split(';').map(x=>x.trim()).filter(x=>x&&x!=='return false').forEach(st=>{const m=st.match(/^(\w+)\((.*)\)$/);if(!m||typeof window[m[1]]!=='function')return;const args=[...m[2].matchAll(/'([^']*)'/g)].map(x=>x[1]);window[m[1]](...args)})});
+
+/* ---------- bookmarklet: استقبال جدول من صفحة حضوري ---------- */
+const BOOKMARKLET='javascript:'+encodeURIComponent("(function(){var T='https://falkalil.github.io/mundabit/?from=bm',O='https://falkalil.github.io';function tx(x){return (x.innerText||x.textContent||'').replace(/\\s+/g,' ').trim()}function grab(d,out){try{d.querySelectorAll('table').forEach(function(t){var r=[];t.querySelectorAll('tr').forEach(function(tr){var c=[].map.call(tr.querySelectorAll('th,td'),tx);if(c.some(Boolean))r.push(c)});if(r.length>1)out.push(r)});d.querySelectorAll('[role=grid],[role=table]').forEach(function(g){if(g.tagName=='TABLE')return;var r=[];g.querySelectorAll('[role=row]').forEach(function(w){var c=[].map.call(w.querySelectorAll('[role=gridcell],[role=cell],[role=columnheader]'),tx);if(c.some(Boolean))r.push(c)});if(r.length>1)out.push(r)});d.querySelectorAll('iframe').forEach(function(f){try{grab(f.contentDocument,out)}catch(e){}});}catch(e){}}var ts=[];grab(document,ts);if(!ts.length){alert('منضبط: لم أجد جدولاً في هذه الصفحة.\\nافتح صفحة التقرير التي يظهر فيها جدول الحضور ثم اضغط الزر مرة أخرى.');return}ts.sort(function(a,b){return b.length-a.length});var best=ts[0],h=best[0].join('|');ts.slice(1).forEach(function(t){if(t[0].join('|')==h)best=best.concat(t.slice(1))});var dm=(document.body.innerText.match(/\\b(\\d{4}[\\/-]\\d{1,2}[\\/-]\\d{1,2}|\\d{1,2}[\\/-]\\d{1,2}[\\/-]\\d{4})\\b/)||[])[1]||'';var w=window.open(T,'mundabit');if(!w){alert('منضبط: اسمح بالنوافذ المنبثقة لهذا الموقع ثم أعد المحاولة.');return}var sent=0;function on(e){if(e.source===w&&e.data&&e.data.type=='mundabit-ready'&&!sent){sent=1;w.postMessage({type:'mundabit-import',rows:best,date:dm,src:location.hostname},O);removeEventListener('message',on)}}addEventListener('message',on);setTimeout(function(){if(!sent)alert('منضبط: لم تكتمل عملية الإرسال. تأكد من الاتصال بالإنترنت ثم أعد المحاولة.')},20000);})();");
+(function(){const a=$('bmLink');if(a){a.setAttribute('href',BOOKMARKLET);a.addEventListener('click',e=>{e.preventDefault();toast('اسحب هذا الزر إلى شريط الإشارات المرجعية في الأعلى')})}
+  const c=$('bmCopy');if(c)c.addEventListener('click',()=>{navigator.clipboard&&navigator.clipboard.writeText(BOOKMARKLET).then(()=>toast('تم النسخ'),()=>toast('تعذّر النسخ'))})})();
+window.addEventListener('message',e=>{const d=e.data;if(!d||d.type!=='mundabit-import'||!Array.isArray(d.rows))return;
+  const rows=d.rows.slice(0,20000).map(r=>Array.isArray(r)?r.slice(0,60).map(c=>String(c==null?'':c).slice(0,300)):[]);
+  go('import');prepImport(rows);
+  if(d.date){const iso=parseDate(String(d.date),'auto');if(iso){$('impFixedDate').value=iso;previewImport()}}
+  toast('وصل '+Math.max(0,rows.length-1)+' صف من '+String(d.src||'الصفحة').slice(0,60)+' — راجع الأعمدة ثم اضغط «استيراد»');
+});
+if(window.opener&&/from=bm/.test(location.search)){try{window.opener.postMessage({type:'mundabit-ready'},'*')}catch(e){}}

@@ -108,6 +108,8 @@ td input.note{min-height:32px;padding:4px 8px;width:100%;min-width:120px;border:
 .cols .c .y{font-size:12px;font-weight:800;color:var(--navy)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 @media (max-width:900px){.grid2{grid-template-columns:1fr}.bar{grid-template-columns:110px 1fr 64px}}
+.bmbtn{display:inline-block;background:var(--green);color:#fff!important;text-decoration:none;font-weight:800;padding:12px 20px;border-radius:12px;border:2px dashed rgba(255,255,255,.6);box-shadow:0 4px 12px rgba(7,168,105,.3);cursor:grab;white-space:nowrap}
+.bm{border-color:var(--green);background:linear-gradient(180deg,#f3fbf7,#fff)}
 .empty{color:var(--muted);text-align:center;padding:26px;font-size:14px}
 .alert{background:#fff6e8;border:1px solid #f3d29a;border-radius:12px;padding:10px 14px;color:#8a560a;margin-bottom:10px}
 .alert.ok{background:#e8f7f0;border-color:#a9e0c7;color:#0b6b45}
@@ -323,6 +325,20 @@ footer.foot b{color:var(--navy)}
 <section class="page" id="p-import">
   <h2 class="ttl">استيراد البيانات</h2>
   <p class="hint">استورد كشف الحضور المصدَّر من نظام البصمة أو «حضوري» أو أي ملف Excel/CSV يحتوي: اسم المعلم، التاريخ، وقت الحضور (ووقت الانصراف اختياريًا). المعلمون غير الموجودين يُضافون تلقائيًا.</p>
+  <div class="card bm">
+    <h3>زر «منضبط» السريع لصفحة حضوري</h3>
+    <div class="row" style="align-items:flex-start;gap:18px">
+      <a id="bmLink" class="bmbtn" href="#" draggable="true">⬆ منضبط — سحب البيانات</a>
+      <ol class="small grow" style="margin:0;padding-inline-start:18px;line-height:2">
+        <li>أظهر شريط الإشارات المرجعية في كروم: <b>Ctrl + Shift + B</b>.</li>
+        <li><b>اسحب</b> الزر الأخضر بالفأرة وأفلته في الشريط العلوي (مرة واحدة فقط).</li>
+        <li>افتح «حضوري» واعرض تقرير الحضور أو التأخر بالجدول، ثم اضغط الزر من الشريط.</li>
+        <li>تفتح «منضبط» تلقائيًا ومعها بيانات الجدول؛ راجع الأعمدة واضغط «استيراد».</li>
+      </ol>
+    </div>
+    <div class="small" style="margin-top:8px">يقرأ الزر الجدول الظاهر على الشاشة فقط، فاعرض الفترة كاملة في صفحة واحدة إن أمكن. لا تُرسل أي بيانات لأي جهة؛ تنتقل من صفحة حضوري إلى «منضبط» في متصفحك مباشرة.
+      <button class="btn ghost sm" id="bmCopy" style="margin-inline-start:6px">نسخ كود الزر (للجوال/الإضافة اليدوية)</button></div>
+  </div>
   <div class="card">
     <h3>١) اختر الملف أو الصق الجدول</h3>
     <div class="row">
@@ -341,6 +357,7 @@ footer.foot b{color:var(--navy)}
     <div class="row" style="margin-top:10px">
       <label class="f">صيغة التاريخ
         <select id="impDateFmt"><option value="auto">تلقائي</option><option value="dmy">يوم/شهر/سنة</option><option value="mdy">شهر/يوم/سنة</option><option value="ymd">سنة-شهر-يوم</option></select></label>
+      <label class="f">تاريخ الصفوف التي بلا عمود تاريخ<input type="date" id="impFixedDate"></label>
       <label class="f">عند وجود سجل سابق لنفس اليوم
         <select id="impMode"><option value="over">استبدال</option><option value="keep">الإبقاء على الموجود</option></select></label>
     </div>
