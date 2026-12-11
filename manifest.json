@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "منضبط — متابعة دوام المعلمين",
+  "short_name": "منضبط",
+  "version": "1.0.0",
+  "description": "متابعة حضور المعلمين وتأخرهم وغيابهم، وإحصائيات لكل المعلمين ولكل معلم لأي فترة، وطباعة الكشوف ونماذج التنبيه.",
+  "action": {
+    "default_title": "منضبط — فتح الأداة",
+    "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" }
+  },
+  "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
+  "background": { "service_worker": "background.js" }
+}
