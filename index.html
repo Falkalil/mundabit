@@ -342,7 +342,8 @@ footer.foot b{color:var(--navy)}
   <div class="card">
     <h3>١) اختر الملف أو الصق الجدول</h3>
     <div class="row">
-      <input type="file" id="impFile" accept=".xlsx,.xls,.csv">
+      <input type="file" id="impFile" accept=".xlsx,.xls,.csv" multiple>
+      <span class="small">يمكن اختيار عدة ملفات مرة واحدة (ملف لكل يوم)؛ يُقرأ التاريخ من اسم الملف مثل (2026_12_11).</span>
       <span class="small">أو</span>
       <button class="btn ghost sm" data-act="showPaste()">لصق من Excel</button>
     </div>
@@ -360,6 +361,7 @@ footer.foot b{color:var(--navy)}
       <label class="f">تاريخ الصفوف التي بلا عمود تاريخ<input type="date" id="impFixedDate"></label>
       <label class="f">عند وجود سجل سابق لنفس اليوم
         <select id="impMode"><option value="over">استبدال</option><option value="keep">الإبقاء على الموجود</option></select></label>
+      <label class="f" style="flex-direction:row;align-items:center;gap:6px;margin-top:18px"><input type="checkbox" id="impMissing"> اعتبار المعلمين غير الموجودين في الكشف غائبين</label>
     </div>
     <h3 style="margin-top:16px">معاينة</h3>
     <div class="tbl-wrap"><table class="t" id="impPrev"></table></div>

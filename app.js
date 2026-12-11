@@ -284,27 +284,35 @@ function bulkTeachers(){
 /* ---------- import ---------- */
 let IMP=null;
 function loadXLSX(){return window.XLSX?Promise.resolve(window.XLSX):Promise.reject()}
+function dateFromName(n){const m=normDigits(n).match(/(20\d{2})[_\-.\/](\d{1,2})[_\-.\/](\d{1,2})/);if(!m)return null;const mo=+m[2],d=+m[3];if(mo<1||mo>12||d<1||d>31)return null;return m[1]+'-'+pad(mo)+'-'+pad(d)}
+async function readBook(f){const X=await loadXLSX();const wb=X.read(await f.arrayBuffer(),{type:'array',cellDates:false});return X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:''})}
 $('impFile').onchange=async e=>{
-  const f=e.target.files[0];if(!f)return;
-  try{const X=await loadXLSX();const buf=await f.arrayBuffer();const wb=X.read(buf,{type:'array',cellDates:false});const ws=wb.Sheets[wb.SheetNames[0]];const rows=X.utils.sheet_to_json(ws,{header:1,raw:true,defval:''});prepImport(rows)}
-  catch(err){modal('تعذّر قراءة الملف','تعذّرت قراءة الملف. تأكد أنه ملف Excel أو CSV سليم، أو افتحه وانسخ الجدول ثم استخدم «لصق من Excel».')}
-  e.target.value='';
+  const files=[...e.target.files];e.target.value='';if(!files.length)return;
+  try{
+    if(files.length===1){const rows=await readBook(files[0]);prepImport(rows);const d=dateFromName(files[0].name);if(d){$('impFixedDate').value=d;previewImport()}return}
+    // عدة ملفات (ملف لكل يوم): استيراد مباشر بالأعمدة المكتشفة
+    let tot={recs:0,added:0,days:new Set(),bad:[]};
+    for(const f of files){const rows=await readBook(f);prepImport(rows,true);const d=dateFromName(f.name);if(d)$('impFixedDate').value=d;
+      if($('map_date').value==='-1'&&!d){tot.bad.push(f.name);continue}
+      const r=doImport(true);if(!r){tot.bad.push(f.name);continue}tot.recs+=r.recs;tot.added+=r.added;r.days.forEach(x=>tot.days.add(x))}
+    $('impMapCard').style.display='none';IMP=null;importDone(tot.recs,tot.days,tot.added,tot.bad);
+  }catch(err){modal('تعذّر قراءة الملف','تعذّرت قراءة الملف. تأكد أنه ملف Excel أو CSV سليم، أو افتحه وانسخ الجدول ثم استخدم «لصق من Excel».')}
 };
 function readPaste(){const t=$('impPaste').value.trim();if(!t)return toast('الصق الجدول أولاً');const rows=t.split(/\r?\n/).map(l=>l.split('\t'));prepImport(rows)}
-const IMPF=[['name','اسم المعلم',/اسم|الموظف|المعلم|name/i],['date','التاريخ',/تاريخ|اليوم|date/i],['tin','وقت الحضور',/حضور|دخول|البصمة|in|وصول/i],['tout','وقت الانصراف',/انصراف|خروج|out/i],['status','الحالة (اختياري)',/حالة|status/i],['lm','دقائق التأخر (اختياري)',/مدة التأخ|دقائق|التأخير|تأخير|التأخر|late/i]];
-function prepImport(rows){
+const IMPF=[['name','اسم المعلم',/اسم|الموظف|المعلم|name/i],['nid','السجل المدني (اختياري)',/السجل|الهوية|هوية|سجل/i],['date','التاريخ',/تاريخ|اليوم|date/i],['tin','وقت الحضور',/حضور|دخول|البصمة|in|وصول/i],['tout','وقت الانصراف',/انصراف|خروج|out/i],['status','الحالة (اختياري)',/حالة|status/i],['lm','دقائق التأخر (اختياري)',/مدة التأخ|دقائق|التأخير|تأخير|التأخر|late/i]];
+function prepImport(rows,silent){
   rows=rows.filter(r=>r.some(c=>String(c).trim()!==''));
-  if(rows.length<2)return toast('الجدول فارغ');
+  if(rows.length<2){if(!silent)toast('الجدول فارغ');return}
   // find header row = first row with >=2 text cells matching
   let h=0;for(let i=0;i<Math.min(8,rows.length);i++){const hits=rows[i].filter(c=>IMPF.some(f=>f[2].test(String(c)))).length;if(hits>=2){h=i;break}}
   const head=rows[h].map((c,i)=>String(c).trim()||('عمود '+(i+1)));
   IMP={head,rows:rows.slice(h+1)};
   const guess={};const pick=re=>head.findIndex((c,ix)=>re.test(c)&&!Object.values(guess).includes(ix));
-  ['status','lm','name','date','tin','tout'].forEach(k=>{const re=IMPF.find(f=>f[0]===k)[2];guess[k]=k==='date'&&pick(/تاريخ|date/i)>=0?pick(/تاريخ|date/i):pick(re)});
+  ['status','lm','nid','name','date','tin','tout'].forEach(k=>{const re=IMPF.find(f=>f[0]===k)[2];guess[k]=k==='date'&&pick(/تاريخ|date/i)>=0?pick(/تاريخ|date/i):pick(re)});
   if(guess.tin===guess.date)guess.tin=-1;
   $('impMap').innerHTML=IMPF.map(([k,l])=>`<label class="f">${l}<select id="map_${k}"><option value="-1">— لا يوجد —</option>${head.map((c,i)=>`<option value="${i}" ${guess[k]===i?'selected':''}>${esc(c)}</option>`).join('')}</select></label>`).join('');
   IMPF.forEach(([k])=>$('map_'+k).onchange=previewImport);$('impDateFmt').onchange=previewImport;$('impFixedDate').onchange=previewImport;if(!$('impFixedDate').value)$('impFixedDate').value=todayISO();
-  $('impMapCard').style.display='block';previewImport();
+  if(!silent){$('impMapCard').style.display='block';previewImport()}
 }
 function excelDate(v){const d=new Date(Math.round((v-25569)*864e5));return d.getUTCFullYear()+'-'+pad(d.getUTCMonth()+1)+'-'+pad(d.getUTCDate())}
 function normDigits(s){return String(s).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d))}
@@ -333,30 +341,38 @@ function parseStatus(v){const s=String(v||'').trim();if(!s)return null;if(/غي�
 function parseLM(v){if(v===''||v==null)return 0;if(typeof v==='number')return v<1?Math.round(v*1440):Math.round(v);const s=normDigits(v);const t=s.match(/(\d{1,2}):(\d{2})/);if(t)return (+t[1])*60+(+t[2]);let m=0;const h=s.match(/(\d+)\s*(س|ساعة|h)/);const n=s.match(/(\d+)\s*(د|دقيقة|دقائق|m)/);if(h)m+=(+h[1])*60;if(n)m+=+n[1];if(!h&&!n){const k=s.match(/\d+/);if(k)m=+k[0]}return m}
 function mappedRows(){
   const g=k=>+$('map_'+k).value,fmt=$('impDateFmt').value;
-  return IMP.rows.map(r=>{const name=g('name')>=0?String(r[g('name')]).trim().replace(/\s+/g,' '):'';return{name,date:g('date')>=0?parseDate(r[g('date')],fmt):($('impFixedDate').value||null),lm:g('lm')>=0?parseLM(r[g('lm')]):0,tin:g('tin')>=0?parseTime(r[g('tin')]):null,tout:g('tout')>=0?parseTime(r[g('tout')]):null,status:g('status')>=0?parseStatus(r[g('status')]):null}}).filter(x=>x.name);
+  return IMP.rows.map(r=>{const name=g('name')>=0?String(r[g('name')]).trim().replace(/\s+/g,' '):'';const nid=g('nid')>=0?normDigits(String(r[g('nid')])).replace(/\D/g,''):'';return{name,nid,date:g('date')>=0?parseDate(r[g('date')],fmt):($('impFixedDate').value||null),lm:g('lm')>=0?parseLM(r[g('lm')]):0,tin:g('tin')>=0?parseTime(r[g('tin')]):null,tout:g('tout')>=0?parseTime(r[g('tout')]):null,status:g('status')>=0?parseStatus(r[g('status')]):null}}).filter(x=>x.name);
 }
 function previewImport(){
   const m=mappedRows();const ok=m.filter(x=>x.date);
   $('impPrev').innerHTML=`<thead><tr><th>الاسم</th><th>التاريخ</th><th>الحضور</th><th>الانصراف</th><th>الحالة</th><th>التأخر</th></tr></thead><tbody>`+m.slice(0,8).map(x=>`<tr><td>${esc(x.name)}</td><td>${x.date?gregS(x.date):'<span class="pill p-absent">غير مقروء</span>'}</td><td>${x.tin||'—'}</td><td>${x.tout||'—'}</td><td>${x.status?STATUS[x.status]:'—'}</td><td>${x.lm?dur(x.lm):'—'}</td></tr>`).join('')+`</tbody><tfoot><tr><td colspan="6" class="small">إجمالي الصفوف: ${m.length} · صالحة: ${ok.length} · أيام: ${new Set(ok.map(x=>x.date)).size} · معلمون: ${new Set(ok.map(x=>x.name)).size}</td></tr></tfoot>`;
 }
-function doImport(){
-  const m=mappedRows().filter(x=>x.date);if(!m.length)return toast('لا توجد صفوف صالحة — راجع عمود التاريخ وصيغته');
-  const keep=$('impMode').value==='keep';let added=0,recs=0;const days=new Set();
-  const byName={};S.teachers.forEach(t=>byName[t.name]=t);
-  m.forEach(x=>{let t=byName[x.name];if(!t){t={id:uid(),name:x.name,spec:'',nid:'',phone:'',start:''};S.teachers.push(t);byName[x.name]=t;added++}
+function doImport(batch){
+  const m=mappedRows().filter(x=>x.date);if(!m.length){if(!batch)toast('لا توجد صفوف صالحة — راجع عمود التاريخ وصيغته');return null}
+  const keep=$('impMode').value==='keep',missAbs=$('impMissing').checked;let added=0,recs=0;const days=new Set();
+  const byName={},byNid={};S.teachers.forEach(t=>{byName[t.name]=t;if(t.nid)byNid[t.nid]=t});
+  m.forEach(x=>{let t=(x.nid&&byNid[x.nid])||byName[x.name];
+    if(!t){t={id:uid(),name:x.name,spec:'',nid:x.nid||'',phone:'',start:''};S.teachers.push(t);byName[x.name]=t;if(x.nid)byNid[x.nid]=t;added++}
+    else if(x.nid&&!t.nid){t.nid=x.nid;byNid[x.nid]=t}
     const rec=S.records[x.date]||(S.records[x.date]={});days.add(x.date);
     if(keep&&rec[t.id])return;
     const prev=rec[t.id];
-    const r={s:x.status||(x.tin?'present':(x.lm?'late':'absent'))};
+    const r={s:x.status||(x.tin?'present':(x.lm?'late':(x.tout?'present':'absent')))};
     if(x.lm&&!x.tin&&(r.s==='late'||r.s==='present')){r.s='late';r.lm=x.lm}
-    if(x.tin)r.t=prev&&prev.t&&prev.t<x.tin&&!keep?prev.t:x.tin; // earliest punch
+    if(x.tin)r.t=prev&&prev.t&&prev.t<x.tin&&!keep?prev.t:x.tin; // أبكر بصمة
     if(x.tout)r.o=x.tout;
+    if(!x.tin&&x.tout&&!x.status&&!x.lm)r.n='لا توجد بصمة حضور';
     if(r.t){r.s=evalRec(t,r).status}
     rec[t.id]=r;recs++;
   });
-  // teachers present in file days but missing → absent (only if they appear in file at all)
-  save();$('impMapCard').style.display='none';IMP=null;
-  modal('تم الاستيراد',`تم استيراد <b>${recs}</b> سجل لعدد <b>${days.size}</b> يوم، وأُضيف <b>${added}</b> معلم جديد.`,[{t:'عرض الإحصائيات',f:()=>{RANGES.stats=[[...days].sort()[0],[...days].sort().pop()];go('stats')}},{t:'إغلاق',c:'ghost'}]);
+  if(missAbs)days.forEach(d=>{const rec=S.records[d];S.teachers.forEach(t=>{if(!rec[t.id]){rec[t.id]={s:'absent',n:'غير مسجّل في كشف حضوري'};recs++}})});
+  save();
+  if(batch)return{recs,added,days};
+  $('impMapCard').style.display='none';IMP=null;importDone(recs,days,added,[]);
+}
+function importDone(recs,days,added,bad){
+  const ds=[...days].sort();
+  modal('تم الاستيراد',`تم استيراد <b>${recs}</b> سجل لعدد <b>${days.size}</b> يوم، وأُضيف <b>${added}</b> معلم جديد.${bad.length?'<br><span class="small">لم تُقرأ هذه الملفات (لا يوجد تاريخ في الاسم أو الجدول): '+bad.map(esc).join('، ')+'</span>':''}`,[{t:'عرض الإحصائيات',f:()=>{if(ds.length)RANGES.stats=[ds[0],ds[ds.length-1]];go('stats')}},{t:'إغلاق',c:'ghost'}]);
 }
 
 /* ---------- settings ---------- */
